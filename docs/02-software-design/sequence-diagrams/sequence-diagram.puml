@@ -1,0 +1,161 @@
+@startuml
+title HaaS - SSH Honeypot Deployment Sequence (Async)
+
+autonumber "<b>00"
+hide footbox
+
+' =========================
+' Styling
+' =========================
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam roundcorner 12
+skinparam defaultFontName Segoe UI
+skinparam sequence {
+    ArrowColor #475569
+    ArrowThickness 1.2
+    LifeLineBorderColor #94A3B8
+    LifeLineBackgroundColor #F1F5F9
+    ParticipantBorderColor #475569
+    ParticipantFontColor #1E293B
+    ActorBorderColor #2563EB
+    ActorFontColor #1E40AF
+    GroupBorderColor #64748B
+    GroupBackgroundColor #F8FAFC
+    DividerBorderColor #94A3B8
+    DividerBackgroundColor #E2E8F0
+    BoxBorderColor #CBD5E1
+    BoxBackgroundColor #F8FAFC
+}
+skinparam sequenceMessageAlign center
+skinparam responseMessageBelowArrow true
+
+' =========================
+' Participants
+' =========================
+actor "User" as User #DBEAFE
+
+box "Presentation Layer" #EFF6FF
+    boundary "Web Dashboard" as UI #BFDBFE
+end box
+
+box "Application Layer" #F0FDF4
+    control "Backend API" as API #BBF7D0
+    control "Honeypot Manager" as HM #86EFAC
+end box
+
+box "Infrastructure Layer" #FFF7ED
+    participant "Container Runtime" as CR #FED7AA
+    participant "SSH Honeypot" as HP #FDBA74
+end box
+
+box "Data Layer" #FAF5FF
+    database "HaaS Database" as DB #DDD6FE
+end box
+
+' =========================
+' 1. Request
+' =========================
+== 1. Deployment Request ==
+
+User -> UI: Select SSH Honeypot + configure
+UI -> API: POST /api/honeypots\n(Bearer token, config)
+activate API
+
+' =========================
+' 2. Security & validation
+' =========================
+== 2. Authentication, Authorization & Validation ==
+
+API -> API: Authenticate (verify token)
+
+alt Authentication failed
+    API --> UI: 401 Unauthorized
+    UI --> User: Show authentication error
+
+else Authenticated
+    API -> API: Authorize (permissions + quota)
+
+    alt Forbidden or quota exceeded
+        API --> UI: 403 Forbidden / 429 Quota exceeded
+        UI --> User: Show permission / quota error
+
+    else Authorized
+        API -> API: Validate configuration (schema, port, credentials policy)
+
+        alt Configuration invalid
+            API --> UI: 422 Unprocessable Entity\n(field-level errors)
+            UI --> User: Show validation errors
+
+        else Request valid
+
+            ' =========================
+            ' 3. Accept request
+            ' =========================
+            == 3. Create Record & Accept (Async) ==
+
+            API -> DB: INSERT deployment (status = Pending)
+            activate DB
+            DB --> API: deploymentId
+            deactivate DB
+
+            API ->> HM: Enqueue provisioning job (deploymentId)
+            activate HM
+
+            API --> UI: 202 Accepted\n(deploymentId, statusUrl)
+            deactivate API
+            UI --> User: Show "Provisioning..." status
+
+            ' =========================
+            ' 4. Provisioning
+            ' =========================
+            == 4. Infrastructure Provisioning ==
+
+            HM -> DB: Update status = Provisioning
+            HM -> HM: Allocate external port\nand build honeypot config
+
+            HM -> CR: Create isolated container\n(network isolation, resource limits)
+            activate CR
+
+            CR -> HP: Start SSH honeypot
+            activate HP
+            HP -> HP: Initialize SSH service\nand load config
+            HP --> CR: Startup result
+            deactivate HP
+
+            CR --> HM: Container status (id, state)
+            deactivate CR
+
+            HM -> HP: Health check (SSH banner / port probe)
+            HP --> HM: Healthy / Unhealthy
+
+            ' =========================
+            ' 5. Outcome
+            ' =========================
+            alt Deployment successful
+
+                == 5a. Mark Running ==
+
+                HM -> DB: Update status = Running\n(containerId, endpoint, port)
+                HM ->> UI: Push status update\n(WebSocket / SSE)
+                UI --> User: Show honeypot Running + connection details
+
+            else Deployment failed
+
+                == 5b. Rollback & Report Failure ==
+
+                HM -> CR: Remove container\nand release port
+                HM -> DB: Update status = Failed\n(failure reason)
+                HM ->> UI: Push status update\n(WebSocket / SSE)
+                UI --> User: Show failure reason + Retry option
+
+            end
+
+            deactivate HM
+        end
+    end
+end
+
+== End ==
+
+@enduml

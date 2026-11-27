@@ -1,0 +1,248 @@
+@startuml HaaS-Class-Diagram
+
+title Honeypot-as-a-Service (HaaS) - Class Diagram
+
+' =========================
+' STYLE
+' =========================
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam linetype polyline
+skinparam nodesep 60
+skinparam ranksep 70
+skinparam packageStyle rectangle
+skinparam roundCorner 8
+skinparam defaultFontName Segoe UI
+hide empty members
+
+skinparam class {
+    BackgroundColor #EAF2F8
+    BorderColor #2874A6
+    ArrowColor #34495E
+    FontSize 12
+    AttributeFontSize 11
+}
+skinparam abstractClass {
+    BackgroundColor #D6EAF8
+    BorderColor #1B4F72
+}
+skinparam enum {
+    BackgroundColor #FEF9E7
+    BorderColor #B7950B
+}
+skinparam package {
+    BackgroundColor #F8F9F9
+    BorderColor #7F8C8D
+}
+skinparam stereotypeCBackgroundColor #AED6F1
+
+' =========================
+' USER MANAGEMENT
+' =========================
+package "User Management" {
+
+    class User {
+        - userId: UUID
+        - name: String
+        - email: String
+        - passwordHash: String
+        - role: UserRole
+        - createdAt: DateTime
+        --
+        + register(): void
+        + login(email: String, password: String): Session
+        + logout(): void
+        + updateProfile(name: String, email: String): void
+        + changePassword(oldPwd: String, newPwd: String): void
+    }
+
+    enum UserRole {
+        ADMIN
+        CUSTOMER
+    }
+}
+
+' =========================
+' HONEYPOT MANAGEMENT
+' =========================
+package "Honeypot Management" {
+
+    abstract class Honeypot {
+        # honeypotId: UUID
+        # name: String
+        # status: HoneypotStatus
+        # ipAddress: String
+        # createdAt: DateTime
+        --
+        + {abstract} configure(config: HoneypotConfig): void
+        + {abstract} simulateService(): void
+        + deploy(): void
+        + stop(): void
+        + getStatus(): HoneypotStatus
+        + collectEvents(): List<AttackEvent>
+    }
+
+    class SSHHoneypot {
+        - sshPort: Integer
+        - banner: String
+        - fakeCredentials: List<String>
+        --
+        + configure(config: HoneypotConfig): void
+        + simulateService(): void
+    }
+
+    class HTTPHoneypot {
+        - httpPort: Integer
+        - httpsPort: Integer
+        - domain: String
+        - tlsEnabled: Boolean
+        --
+        + configure(config: HoneypotConfig): void
+        + simulateService(): void
+    }
+
+    class HoneypotConfig {
+        - configId: UUID
+        - port: Integer
+        - logLevel: LogLevel
+        - parameters: Map<String, String>
+        --
+        + validate(): Boolean
+    }
+
+    enum HoneypotStatus {
+        CREATED
+        DEPLOYING
+        RUNNING
+        STOPPED
+        FAILED
+    }
+
+    Honeypot <|-- SSHHoneypot
+    Honeypot <|-- HTTPHoneypot
+    Honeypot *-- "1" HoneypotConfig : configured by
+    Honeypot ..> HoneypotStatus
+}
+
+' =========================
+' DEPLOYMENT MANAGEMENT
+' =========================
+package "Deployment Management" {
+
+    class Deployment {
+        - deploymentId: UUID
+        - startTime: DateTime
+        - endTime: DateTime
+        - status: DeploymentStatus
+        - region: String
+        - instanceId: String
+        --
+        + createDeployment(): void
+        + startDeployment(): void
+        + stopDeployment(): void
+        + getDeploymentStatus(): DeploymentStatus
+    }
+
+    enum DeploymentStatus {
+        PENDING
+        IN_PROGRESS
+        ACTIVE
+        STOPPED
+        FAILED
+    }
+
+    Deployment ..> DeploymentStatus
+}
+
+' =========================
+' ATTACK MONITORING
+' =========================
+package "Attack Monitoring" {
+
+    class AttackEvent {
+        - eventId: UUID
+        - sourceIP: String
+        - targetPort: Integer
+        - eventType: EventType
+        - severity: Severity
+        - timestamp: DateTime
+        - description: String
+        - payload: String
+        --
+        + recordEvent(): void
+        + getEventDetails(): String
+    }
+
+    class Alert {
+        - alertId: UUID
+        - message: String
+        - severity: Severity
+        - createdAt: DateTime
+        - isRead: Boolean
+        --
+        + createAlert(): void
+        + markAsRead(): void
+    }
+
+    class LogEntry {
+        - logId: UUID
+        - level: LogLevel
+        - message: String
+        - timestamp: DateTime
+    }
+
+    class LogManager <<service>> {
+        + collectLogs(honeypotId: UUID): List<LogEntry>
+        + storeLogs(logs: List<LogEntry>): void
+        + searchLogs(keyword: String): List<LogEntry>
+        + filterLogs(criteria: LogFilter): List<LogEntry>
+    }
+
+    enum EventType {
+        LOGIN_ATTEMPT
+        BRUTE_FORCE
+        PORT_SCAN
+        SQL_INJECTION
+        MALWARE_UPLOAD
+        OTHER
+    }
+
+    enum Severity {
+        LOW
+        MEDIUM
+        HIGH
+        CRITICAL
+    }
+
+    enum LogLevel {
+        DEBUG
+        INFO
+        WARN
+        ERROR
+    }
+
+    AttackEvent ..> EventType
+    AttackEvent ..> Severity
+    Alert ..> Severity
+    LogEntry ..> LogLevel
+    LogManager "1" o-- "0..*" LogEntry : manages
+}
+
+' =========================
+' RELATIONSHIPS
+' =========================
+User ..> UserRole
+
+User "1" --> "0..*" Honeypot : owns >
+User "1" --> "0..*" Deployment : requests >
+User "1" <-- "0..*" Alert : notifies <
+
+Honeypot "1" *-- "0..*" Deployment : has >
+Honeypot "1" --> "0..*" AttackEvent : generates >
+AttackEvent "1" --> "0..*" Alert : triggers >
+AttackEvent "0..*" --> "0..*" LogEntry : logged as >
+
+LogManager ..> AttackEvent : analyzes
+LogManager ..> Honeypot : monitors
+
+@enduml
