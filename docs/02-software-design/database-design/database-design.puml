@@ -1,0 +1,172 @@
+@startuml HaaS-ERD
+
+title <b>Honeypot-as-a-Service (HaaS)</b>\n<size:12><color:#64748B>Entity Relationship Diagram</color></size>
+
+' =========================
+' DIAGRAM SETTINGS
+' =========================
+
+hide circle
+hide empty members
+skinparam linetype ortho
+skinparam shadowing false
+skinparam roundcorner 10
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName Segoe UI
+skinparam defaultFontSize 13
+skinparam nodesep 70
+skinparam ranksep 70
+
+skinparam titleFontSize 20
+skinparam titleFontColor #0F172A
+
+skinparam ArrowColor #475569
+skinparam ArrowThickness 1.4
+skinparam ArrowFontSize 12
+skinparam ArrowFontColor #334155
+
+skinparam package {
+    BorderColor #CBD5E1
+    FontColor #475569
+    FontSize 13
+    FontStyle bold
+    BorderThickness 1
+}
+
+skinparam entity {
+    FontColor #0F172A
+    BorderThickness 1.6
+    AttributeFontColor #1E293B
+    AttributeFontSize 12
+
+    BackgroundColor<<Identity>> #DBEAFE
+    BorderColor<<Identity>>     #2563EB
+
+    BackgroundColor<<Asset>>    #DCFCE7
+    BorderColor<<Asset>>        #16A34A
+
+    BackgroundColor<<Ops>>      #FFEDD5
+    BorderColor<<Ops>>          #EA580C
+
+    BackgroundColor<<Threat>>   #FEE2E2
+    BorderColor<<Threat>>       #DC2626
+
+    BackgroundColor<<Notify>>   #F3E8FF
+    BorderColor<<Notify>>       #9333EA
+}
+
+legend right
+    <b>Legend</b>
+    <back:#DBEAFE>  </back> Identity
+    <back:#DCFCE7>  </back> Honeypot assets
+    <back:#FFEDD5>  </back> Operations
+    <back:#FEE2E2>  </back> Threat monitoring
+    <back:#F3E8FF>  </back> Notifications
+    --
+    <b>PK</b> primary key | <b>FK</b> foreign key
+    <b>*</b> mandatory
+endlegend
+
+' =========================
+' USER MANAGEMENT
+' =========================
+
+package "User Management" #EFF6FF {
+    entity "User" as User <<Identity>> {
+        * user_id : UUID <<PK>>
+        --
+        * name : VARCHAR(100)
+        * email : VARCHAR(150) <<UNIQUE>>
+        * password_hash : VARCHAR(255)
+        * role : VARCHAR(20)
+        * created_at : TIMESTAMP
+    }
+}
+
+' =========================
+' HONEYPOT MANAGEMENT
+' =========================
+
+package "Honeypot Management" #F0FDF4 {
+    entity "HoneypotType" as HoneypotType <<Asset>> {
+        * type_id : INT <<PK>>
+        --
+        * type_name : VARCHAR(50)
+        description : TEXT
+    }
+
+    entity "Honeypot" as Honeypot <<Asset>> {
+        * honeypot_id : UUID <<PK>>
+        --
+        * user_id : UUID <<FK>>
+        * type_id : INT <<FK>>
+        * name : VARCHAR(100)
+        * ip_address : VARCHAR(45)
+        * status : VARCHAR(30)
+        created_at : TIMESTAMP
+    }
+}
+
+' =========================
+' DEPLOYMENT MANAGEMENT
+' =========================
+
+package "Deployment Management" #FFF7ED {
+    entity "Deployment" as Deployment <<Ops>> {
+        * deployment_id : UUID <<PK>>
+        --
+        * honeypot_id : UUID <<FK>>
+        * user_id : UUID <<FK>>
+        * start_time : TIMESTAMP
+        end_time : TIMESTAMP
+        status : VARCHAR(30)
+    }
+}
+
+' =========================
+' ATTACK MONITORING
+' =========================
+
+package "Attack Monitoring" #FEF2F2 {
+    entity "AttackEvent" as AttackEvent <<Threat>> {
+        * event_id : UUID <<PK>>
+        --
+        * honeypot_id : UUID <<FK>>
+        * source_ip : VARCHAR(45)
+        * event_type : VARCHAR(100)
+        * timestamp : TIMESTAMP
+        description : TEXT
+        severity : VARCHAR(20)
+    }
+}
+
+' =========================
+' ALERT MANAGEMENT
+' =========================
+
+package "Alert Management" #FAF5FF {
+    entity "Alert" as Alert <<Notify>> {
+        * alert_id : UUID <<PK>>
+        --
+        * event_id : UUID <<FK>>
+        * user_id : UUID <<FK>>
+        * message : TEXT
+        severity : VARCHAR(20)
+        is_read : BOOLEAN
+        created_at : TIMESTAMP
+    }
+}
+
+' =========================
+' RELATIONSHIPS
+' =========================
+
+User         ||--o{ Honeypot    : owns
+HoneypotType ||--o{ Honeypot    : categorizes
+User         ||--o{ Deployment  : requests
+Honeypot     ||--o{ Deployment  : has
+Honeypot     ||--o{ AttackEvent : generates
+AttackEvent  ||--o{ Alert       : triggers
+User         ||--o{ Alert       : receives
+
+@enduml

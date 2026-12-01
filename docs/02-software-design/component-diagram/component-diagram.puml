@@ -1,0 +1,171 @@
+@startuml HaaS-UML-Component-Diagram
+
+title <b>HaaS</b> - UML Component Diagram\n<size:12><color:#64748B>Layered architecture and component dependencies</color></size>
+
+' =========================
+' DIAGRAM SETTINGS
+' =========================
+
+hide stereotype
+skinparam componentStyle uml2
+skinparam shadowing false
+skinparam linetype ortho
+skinparam packageStyle rectangle
+skinparam roundcorner 10
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName Segoe UI
+skinparam defaultFontSize 13
+skinparam nodesep 55
+skinparam ranksep 65
+skinparam titleFontSize 20
+skinparam titleFontColor #0F172A
+
+skinparam ArrowColor #475569
+skinparam ArrowThickness 1.4
+skinparam ArrowFontSize 11
+skinparam ArrowFontColor #334155
+
+skinparam package {
+    BorderColor #CBD5E1
+    BorderThickness 1.2
+    FontColor #475569
+    FontSize 13
+    FontStyle bold
+}
+
+skinparam component {
+    FontColor #0F172A
+    BorderThickness 1.6
+
+    BackgroundColor<<Entry>> #1D4ED8
+    BorderColor<<Entry>>     #1E3A8A
+    FontColor<<Entry>>       #FFFFFF
+
+    BackgroundColor<<Security>> #FEF3C7
+    BorderColor<<Security>>     #D97706
+
+    BackgroundColor<<Manage>> #DCFCE7
+    BorderColor<<Manage>>     #16A34A
+
+    BackgroundColor<<Threat>> #FEE2E2
+    BorderColor<<Threat>>     #DC2626
+
+    BackgroundColor<<Notify>> #F3E8FF
+    BorderColor<<Notify>>     #9333EA
+
+    BackgroundColor<<Data>> #E0E7FF
+    BorderColor<<Data>>     #4F46E5
+
+    BackgroundColor<<Honeypot>> #FFF1F2
+    BorderColor<<Honeypot>>     #E11D48
+    BorderStyle<<Honeypot>>     dashed
+}
+
+skinparam database {
+    BackgroundColor #C7D2FE
+    BorderColor #4F46E5
+    FontColor #1E1B4B
+    BorderThickness 1.6
+}
+
+legend right
+    <b>Legend</b>
+    <back:#1D4ED8>  </back> Entry point
+    <back:#FEF3C7>  </back> Security
+    <back:#DCFCE7>  </back> Management
+    <back:#FEE2E2>  </back> Threat monitoring
+    <back:#F3E8FF>  </back> Notifications
+    <back:#E0E7FF>  </back> Data access
+    <back:#FFF1F2>  </back> Honeypot instances
+    --
+    <color:#475569>──▶</color> Dependency
+    <color:#6366F1>- - ▶</color> Database access
+    <color:#DC2626>- - ▶</color> Event flow
+    <color:#EA580C>──▶</color> Provisioning
+endlegend
+
+' =========================
+' PRESENTATION LAYER
+' =========================
+
+package "Presentation Layer" #EFF6FF {
+    component "API Controller" as API <<Entry>>
+}
+
+' =========================
+' BUSINESS LOGIC LAYER
+' =========================
+
+package "Business Logic Layer" #F0FDF4 {
+    component "Authentication\nComponent" as Auth <<Security>>
+    component "User Management\nComponent" as User <<Manage>>
+    component "Honeypot Management\nComponent" as Honeypot <<Manage>>
+    component "Deployment\nComponent" as Deployment <<Manage>>
+    component "Attack Monitoring\nComponent" as Monitoring <<Threat>>
+    component "Log Management\nComponent" as Logs <<Manage>>
+    component "Alert Management\nComponent" as Alerts <<Notify>>
+}
+
+' =========================
+' DATA ACCESS LAYER
+' =========================
+
+package "Data Access Layer" #EEF2FF {
+    component "Database Access\nComponent" as DataAccess <<Data>>
+    database "HaaS Database\n(PostgreSQL)" as DB
+}
+
+' =========================
+' HONEYPOT SERVICES
+' =========================
+
+package "Honeypot Services" #FFF1F2 {
+    component "SSH Honeypot" as SSH <<Honeypot>>
+    component "HTTP/HTTPS\nHoneypot" as HTTP <<Honeypot>>
+}
+
+' =========================
+' API CONNECTIONS
+' =========================
+
+API --> Auth : Authentication requests
+API --> User : User operations
+API --> Honeypot : Honeypot operations
+API --> Deployment : Deployment requests
+API --> Monitoring : Monitoring requests
+API --> Logs : Log requests
+API --> Alerts : Alert requests
+
+' =========================
+' BUSINESS LOGIC CONNECTIONS
+' =========================
+
+Honeypot --> Deployment : Manage lifecycle
+Monitoring -[#DC2626]-> Logs : Process captured logs
+Monitoring -[#DC2626]-> Alerts : Generate notifications
+
+' =========================
+' DATA ACCESS CONNECTIONS
+' =========================
+
+Auth -[#6366F1,dashed]-> DataAccess
+User -[#6366F1,dashed]-> DataAccess
+Honeypot -[#6366F1,dashed]-> DataAccess
+Deployment -[#6366F1,dashed]-> DataAccess
+Monitoring -[#6366F1,dashed]-> DataAccess
+Logs -[#6366F1,dashed]-> DataAccess
+Alerts -[#6366F1,dashed]-> DataAccess
+
+DataAccess -[#4F46E5]-> DB : SQL queries
+
+' =========================
+' HONEYPOT CONNECTIONS
+' =========================
+
+Deployment -[#EA580C]-> SSH : Deploy / manage
+Deployment -[#EA580C]-> HTTP : Deploy / manage
+
+SSH -[#DC2626,dashed]-> Monitoring : Captured events
+HTTP -[#DC2626,dashed]-> Monitoring : Captured events
+
+@enduml
