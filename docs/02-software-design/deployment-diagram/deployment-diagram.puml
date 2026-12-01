@@ -1,0 +1,130 @@
+@startuml HaaS_Deployment_Diagram
+
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Deployment.puml
+
+' =========================
+' LAYOUT & GLOBAL STYLE
+' =========================
+
+LAYOUT_TOP_DOWN()
+HIDE_STEREOTYPE()
+
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName Segoe UI
+skinparam shadowing false
+skinparam roundcorner 12
+skinparam nodesep 60
+skinparam ranksep 70
+skinparam wrapWidth 200
+skinparam maxMessageSize 160
+skinparam ArrowThickness 1.4
+skinparam titleFontSize 20
+skinparam titleFontColor #0F172A
+
+title <b>Honeypot-as-a-Service (HaaS)</b> - Deployment Diagram\n<size:12><color:#64748B>Physical / runtime topology and network trust zones</color></size>
+
+' =========================
+' ELEMENT TAGS (color by zone)
+' =========================
+
+AddElementTag("zone_client", $bgColor="#EFF6FF", $fontColor="#1E3A8A", $borderColor="#2563EB", $legendText="Client zone")
+AddElementTag("zone_app", $bgColor="#F0FDF4", $fontColor="#14532D", $borderColor="#16A34A", $legendText="Application zone")
+AddElementTag("zone_honeypot", $bgColor="#FFF1F2", $fontColor="#881337", $borderColor="#E11D48", $borderStyle=DashedLine(), $legendText="Honeypot zone (isolated)")
+AddElementTag("zone_data", $bgColor="#EEF2FF", $fontColor="#1E1B4B", $borderColor="#4F46E5", $legendText="Data zone")
+
+AddElementTag("c_client", $bgColor="#2563EB", $fontColor="#FFFFFF", $borderColor="#1E3A8A")
+AddElementTag("c_app", $bgColor="#16A34A", $fontColor="#FFFFFF", $borderColor="#14532D")
+AddElementTag("c_honeypot", $bgColor="#E11D48", $fontColor="#FFFFFF", $borderColor="#881337")
+AddElementTag("c_data", $bgColor="#4F46E5", $fontColor="#FFFFFF", $borderColor="#1E1B4B")
+AddElementTag("attacker", $bgColor="#7F1D1D", $fontColor="#FFFFFF", $borderColor="#450A0A", $legendText="Untrusted external actor")
+
+UpdateElementStyle("person", $bgColor="#0F766E", $fontColor="#FFFFFF", $borderColor="#134E4A")
+
+' =========================
+' RELATIONSHIP TAGS
+' =========================
+
+AddRelTag("web", $textColor="#1D4ED8", $lineColor="#3B82F6", $legendText="User traffic (HTTPS)")
+AddRelTag("data", $textColor="#4F46E5", $lineColor="#818CF8", $lineStyle=DashedLine(), $legendText="Database access")
+AddRelTag("mgmt", $textColor="#EA580C", $lineColor="#FB923C", $legendText="Management channel")
+AddRelTag("attack", $textColor="#B91C1C", $lineColor="#DC2626", $lineStyle=BoldLine(), $legendText="Hostile traffic")
+AddRelTag("event", $textColor="#DC2626", $lineColor="#F87171", $lineStyle=DashedLine(), $legendText="Captured events")
+
+' =========================
+' PERSON
+' =========================
+
+Person(user, "Platform User", "Manages honeypots and monitors security events")
+
+' =========================
+' USER DEVICE
+' =========================
+
+Deployment_Node(user_device, "User Device", "Web Browser", "User access device", $tags="zone_client") {
+    Container(browser, "Web Browser", "Chrome / Firefox", "Accesses the HaaS dashboard", $tags="c_client")
+}
+
+' =========================
+' APPLICATION SERVER
+' =========================
+
+Deployment_Node(app_server, "Application Server", "Linux Server", "Hosts the HaaS application", $tags="zone_app") {
+    Deployment_Node(app_runtime, "Application Runtime", "Docker", "Application containers", $tags="zone_app") {
+        Container(frontend, "Frontend", "React", "Provides the HaaS dashboard", $tags="c_app")
+        Container(backend, "Backend API", "Python / FastAPI", "Handles authentication, API requests and honeypot management", $tags="c_app")
+    }
+}
+
+' =========================
+' DATABASE SERVER
+' =========================
+
+Deployment_Node(db_server, "Database Server", "Linux Server", "Stores HaaS platform data", $tags="zone_data") {
+    Deployment_Node(db_runtime, "Database Runtime", "Docker / Native", "Database service", $tags="zone_data") {
+        ContainerDb(database, "HaaS Database", "PostgreSQL", "Stores users, honeypot configurations, and collected events", $tags="c_data")
+    }
+}
+
+' =========================
+' HONEYPOT SERVER
+' =========================
+
+Deployment_Node(honeypot_server, "Honeypot Server", "Linux Server", "Runs isolated honeypot services", $tags="zone_honeypot") {
+    Deployment_Node(honeypot_runtime, "Honeypot Runtime", "Docker", "Isolated honeypot containers", $tags="zone_honeypot") {
+        Container(ssh, "SSH Honeypot", "Cowrie", "Simulates SSH services and records interactions", $tags="c_honeypot")
+        Container(http, "HTTP/HTTPS Honeypot", "Python / HTTP Service", "Simulates web services and records HTTP/HTTPS interactions", $tags="c_honeypot")
+    }
+}
+
+' =========================
+' EXTERNAL ACTORS
+' =========================
+
+System_Ext(attacker, "External Visitors", "Untrusted clients interacting with exposed honeypot services", $tags="attacker")
+
+' =========================
+' RELATIONSHIPS
+' =========================
+
+Rel_D(user, browser, "Uses")
+Rel_D(browser, frontend, "Accesses dashboard", "HTTPS", $tags="web")
+Rel_D(frontend, backend, "Sends API requests", "HTTPS / REST", $tags="web")
+
+Rel_D(backend, database, "Reads and writes data", "SQL", $tags="data")
+
+Rel_D(backend, ssh, "Manages and monitors", "Secure management API", $tags="mgmt")
+Rel_D(backend, http, "Manages and monitors", "Secure management API", $tags="mgmt")
+
+Rel_U(ssh, backend, "Sends interaction events", "Secure event API", $tags="event")
+Rel_U(http, backend, "Sends interaction events", "Secure event API", $tags="event")
+
+Rel_L(attacker, ssh, "Connects to SSH service", "SSH", $tags="attack")
+Rel_L(attacker, http, "Sends web requests", "HTTP / HTTPS", $tags="attack")
+
+' =========================
+' LEGEND
+' =========================
+
+SHOW_LEGEND()
+
+@enduml
