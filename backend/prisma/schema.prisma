@@ -1,0 +1,95 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma-client"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  userId       String       @id @default(uuid()) @map("user_id") @db.Uuid
+  name         String       @db.VarChar(100)
+  email        String       @unique @db.VarChar(150)
+  passwordHash String       @map("password_hash") @db.VarChar(255)
+  role         String       @db.VarChar(20)
+  createdAt    DateTime     @map("created_at") @db.Timestamp(3)
+  honeypots    Honeypot[]
+  deployments  Deployment[]
+  alerts       Alert[]
+
+  @@map("users")
+}
+
+model HoneypotType {
+  typeId      Int        @id @default(autoincrement()) @map("type_id")
+  typeName    String     @map("type_name") @db.VarChar(50)
+  description String?    @db.Text
+  honeypots   Honeypot[]
+
+  @@map("honeypot_types")
+}
+
+model Honeypot {
+  honeypotId String        @id @default(uuid()) @map("honeypot_id") @db.Uuid
+  userId     String        @map("user_id") @db.Uuid
+  typeId     Int           @map("type_id")
+  name       String        @db.VarChar(100)
+  ipAddress  String        @map("ip_address") @db.VarChar(45)
+  status     String        @db.VarChar(30)
+  createdAt  DateTime?     @map("created_at") @db.Timestamp(3)
+  user       User          @relation(fields: [userId], references: [userId], onDelete: Restrict)
+  type       HoneypotType  @relation(fields: [typeId], references: [typeId], onDelete: Restrict)
+  deployments Deployment[]
+  attackEvents AttackEvent[]
+
+  @@index([userId])
+  @@index([typeId])
+  @@map("honeypots")
+}
+
+model Deployment {
+  deploymentId String    @id @default(uuid()) @map("deployment_id") @db.Uuid
+  honeypotId   String    @map("honeypot_id") @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  startTime    DateTime  @map("start_time") @db.Timestamp(3)
+  endTime      DateTime? @map("end_time") @db.Timestamp(3)
+  status       String?   @db.VarChar(30)
+  honeypot     Honeypot  @relation(fields: [honeypotId], references: [honeypotId], onDelete: Restrict)
+  user         User      @relation(fields: [userId], references: [userId], onDelete: Restrict)
+
+  @@index([honeypotId])
+  @@index([userId])
+  @@map("deployments")
+}
+
+model AttackEvent {
+  eventId    String   @id @default(uuid()) @map("event_id") @db.Uuid
+  honeypotId String   @map("honeypot_id") @db.Uuid
+  sourceIp   String   @map("source_ip") @db.VarChar(45)
+  eventType  String   @map("event_type") @db.VarChar(100)
+  timestamp  DateTime @db.Timestamp(3)
+  description String? @db.Text
+  severity   String?  @db.VarChar(20)
+  honeypot   Honeypot @relation(fields: [honeypotId], references: [honeypotId], onDelete: Restrict)
+  alerts     Alert[]
+
+  @@index([honeypotId])
+  @@map("attack_events")
+}
+
+model Alert {
+  alertId   String      @id @default(uuid()) @map("alert_id") @db.Uuid
+  eventId   String      @map("event_id") @db.Uuid
+  userId    String      @map("user_id") @db.Uuid
+  message   String      @db.Text
+  severity  String?     @db.VarChar(20)
+  isRead    Boolean?    @map("is_read")
+  createdAt DateTime?   @map("created_at") @db.Timestamp(3)
+  event     AttackEvent @relation(fields: [eventId], references: [eventId], onDelete: Restrict)
+  user      User        @relation(fields: [userId], references: [userId], onDelete: Restrict)
+
+  @@index([eventId])
+  @@index([userId])
+  @@map("alerts")
+}
