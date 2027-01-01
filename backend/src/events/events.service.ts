@@ -6,9 +6,9 @@ import { CreateEventDto } from './dto/create-event.dto';
 export class EventsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async create(userId: string, input: CreateEventDto) {
+  async create(organizationId: string, input: CreateEventDto) {
     const honeypot = await this.prisma.honeypot.findFirst({
-      where: { honeypotId: input.honeypotId, userId },
+      where: { honeypotId: input.honeypotId, organizationId },
       select: { honeypotId: true },
     });
     if (!honeypot) throw new NotFoundException('Honeypot not found');
@@ -16,6 +16,7 @@ export class EventsService {
     return this.prisma.attackEvent.create({
       data: {
         honeypotId: honeypot.honeypotId,
+        organizationId,
         sourceIp: input.sourceIp,
         eventType: input.eventType.trim(),
         description: input.description?.trim(),
@@ -25,9 +26,9 @@ export class EventsService {
     });
   }
 
-  async findAll(userId: string, limit: number, honeypotId?: string) {
+  async findAll(organizationId: string, limit: number, honeypotId?: string) {
     const where = {
-      honeypot: { userId },
+      honeypot: { organizationId },
       ...(honeypotId ? { honeypotId } : {}),
     };
     const [items, total] = await this.prisma.$transaction([
@@ -41,9 +42,9 @@ export class EventsService {
     return { items, total };
   }
 
-  async findOne(userId: string, eventId: string) {
+  async findOne(organizationId: string, eventId: string) {
     const event = await this.prisma.attackEvent.findFirst({
-      where: { eventId, honeypot: { userId } },
+      where: { eventId, honeypot: { organizationId } },
     });
     if (!event) throw new NotFoundException('Event not found');
     return event;

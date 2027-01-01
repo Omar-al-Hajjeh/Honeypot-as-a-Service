@@ -25,9 +25,17 @@ describe('Application startup (e2e)', () => {
   });
 
   it('boots all modules and resolves guards on protected routes', async () => {
-    await request(app.getHttpServer()).get('/dashboard/overview').expect(401);
-    await request(app.getHttpServer()).get('/honeypots').expect(401);
-    await request(app.getHttpServer()).get('/events').expect(401);
-    await request(app.getHttpServer()).get('/alerts').expect(401);
+    await request(app.getHttpServer())
+      .get('/organizations/00000000-0000-4000-8000-000000000001/dashboard/overview')
+      .expect(401);
+    await request(app.getHttpServer())
+      .get('/organizations/00000000-0000-4000-8000-000000000001/honeypots')
+      .expect(401);
+    await request(app.getHttpServer())
+      .get('/organizations/00000000-0000-4000-8000-000000000001/events')
+      .expect(401);
+    await request(app.getHttpServer())
+      .get('/organizations/00000000-0000-4000-8000-000000000001/alerts')
+      .expect(401);
   });
 });

@@ -10,7 +10,6 @@ type UserRecord = {
   name: string;
   email: string;
   passwordHash: string;
-  role: string;
   createdAt: Date;
 };
 
@@ -31,7 +30,7 @@ describe('AuthService', () => {
       >;
     };
   };
-  let jwt: { signAsync: jest.Mock<(payload: { sub: string; role: string }) => Promise<string>> };
+  let jwt: { signAsync: jest.Mock<(payload: { sub: string }) => Promise<string>> };
 
   beforeEach(() => {
     prisma = {
@@ -51,7 +50,7 @@ describe('AuthService', () => {
     };
     jwt = {
       signAsync: jest
-        .fn<(payload: { sub: string; role: string }) => Promise<string>>()
+        .fn<(payload: { sub: string }) => Promise<string>>()
         .mockResolvedValue('test-access-token'),
     };
     service = new AuthService(prisma as unknown as PrismaService, jwt as unknown as JwtService);
@@ -63,7 +62,6 @@ describe('AuthService', () => {
       userId: 'user-1',
       name: data.name,
       email: data.email,
-      role: data.role,
       createdAt: data.createdAt,
     }));
 
@@ -78,7 +76,6 @@ describe('AuthService', () => {
         data: expect.objectContaining({
           name: 'Test User',
           email: 'test@example.com',
-          role: 'customer',
         }),
       }),
     );
@@ -93,7 +90,6 @@ describe('AuthService', () => {
       name: 'Existing User',
       email: 'test@example.com',
       passwordHash: 'already-hashed',
-      role: 'customer',
       createdAt: new Date('2026-01-01T00:00:00.000Z'),
     });
 
@@ -113,7 +109,6 @@ describe('AuthService', () => {
       name: 'Test User',
       email: 'test@example.com',
       passwordHash,
-      role: 'customer',
       createdAt: new Date('2026-01-01T00:00:00.000Z'),
     });
 

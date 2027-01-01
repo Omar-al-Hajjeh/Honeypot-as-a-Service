@@ -1,4 +1,9 @@
-import { BadRequestException, ConflictException, Injectable, UnauthorizedException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { compare, hash } from 'bcryptjs';
 import { PrismaService } from '../prisma/prisma.service';
@@ -21,12 +26,18 @@ export class AuthService {
     const passwordHash = await hash(input.password, 12);
     try {
       const user = await this.prisma.user.create({
-        data: { name: input.name.trim(), email, passwordHash, role: 'customer', createdAt: new Date() },
-        select: { userId: true, name: true, email: true, role: true, createdAt: true },
+        data: {
+          name: input.name.trim(),
+          email,
+          passwordHash,
+          createdAt: new Date(),
+        },
+        select: { userId: true, name: true, email: true, createdAt: true },
       });
       return this.issueToken(user);
     } catch (error) {
-      if (this.isUniqueViolation(error)) throw new ConflictException('An account with this email already exists');
+      if (this.isUniqueViolation(error))
+        throw new ConflictException('An account with this email already exists');
       throw error;
     }
   }
@@ -40,20 +51,25 @@ export class AuthService {
     if (!user || !(await compare(input.password, user.passwordHash))) {
       throw new UnauthorizedException('Invalid email or password');
     }
-    return this.issueToken({ userId: user.userId, name: user.name, email: user.email, role: user.role, createdAt: user.createdAt });
+    return this.issueToken({
+      userId: user.userId,
+      name: user.name,
+      email: user.email,
+      createdAt: user.createdAt,
+    });
   }
 
   async getProfile(userId: string) {
     const user = await this.prisma.user.findUnique({
       where: { userId },
-      select: { userId: true, name: true, email: true, role: true, createdAt: true },
+      select: { userId: true, name: true, email: true, createdAt: true },
     });
     if (!user) throw new UnauthorizedException('Account is no longer available');
     return user;
   }
 
-  private async issueToken(user: { userId: string; name: string; email: string; role: string; createdAt: Date }) {
-    const accessToken = await this.jwt.signAsync({ sub: user.userId, role: user.role });
+  private async issueToken(user: { userId: string; name: string; email: string; createdAt: Date }) {
+    const accessToken = await this.jwt.signAsync({ sub: user.userId });
     return { accessToken, tokenType: 'Bearer', expiresIn: '15m', user };
   }
 

@@ -1,45 +1,48 @@
 import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Req, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { OrganizationRole as R } from '../generated/prisma-client/client';
+import { OrganizationGuard, OrganizationRoles } from '../organizations/organization.guard';
 import { CreateHoneypotDto } from './dto/create-honeypot.dto';
 import { HoneypotsService } from './honeypots.service';
 
-@Controller('honeypots')
-@UseGuards(JwtAuthGuard)
+@Controller('organizations/:orgId/honeypots')
+@UseGuards(JwtAuthGuard, OrganizationGuard)
+@OrganizationRoles(R.ADMIN, R.MEMBER, R.VIEWER)
 export class HoneypotsController {
   constructor(private readonly honeypots: HoneypotsService) {}
-
   @Get('types')
-  findTypes() {
+  types() {
     return this.honeypots.findTypes();
   }
-
   @Post()
-  create(@Req() request: { user: { userId: string } }, @Body() body: CreateHoneypotDto) {
-    return this.honeypots.create(request.user.userId, body);
+  @OrganizationRoles(R.ADMIN, R.MEMBER)
+  create(@Param('orgId') orgId: string, @Body() body: CreateHoneypotDto) {
+    return this.honeypots.create(orgId, body);
   }
-
   @Get()
-  findAll(@Req() request: { user: { userId: string } }) {
-    return this.honeypots.findAll(request.user.userId);
+  list(@Param('orgId') orgId: string) {
+    return this.honeypots.findAll(orgId);
   }
-
   @Get(':id')
-  findOne(@Req() request: { user: { userId: string } }, @Param('id', ParseUUIDPipe) id: string) {
-    return this.honeypots.findOne(request.user.userId, id);
+  get(@Param('orgId') orgId: string, @Param('id', ParseUUIDPipe) id: string) {
+    return this.honeypots.findOne(orgId, id);
   }
-
   @Post(':id/start')
-  start(@Req() request: { user: { userId: string } }, @Param('id', ParseUUIDPipe) id: string) {
-    return this.honeypots.start(request.user.userId, id);
+  @OrganizationRoles(R.ADMIN, R.MEMBER)
+  start(
+    @Param('orgId') orgId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Req() req: { user: { userId: string } },
+  ) {
+    return this.honeypots.start(orgId, id, req.user.userId);
   }
-
   @Post(':id/stop')
-  stop(@Req() request: { user: { userId: string } }, @Param('id', ParseUUIDPipe) id: string) {
-    return this.honeypots.stop(request.user.userId, id);
+  @OrganizationRoles(R.ADMIN, R.MEMBER)
+  stop(@Param('orgId') orgId: string, @Param('id', ParseUUIDPipe) id: string) {
+    return this.honeypots.stop(orgId, id);
   }
-
   @Get(':id/deployments')
-  findDeployments(@Req() request: { user: { userId: string } }, @Param('id', ParseUUIDPipe) id: string) {
-    return this.honeypots.findDeployments(request.user.userId, id);
+  deployments(@Param('orgId') orgId: string, @Param('id', ParseUUIDPipe) id: string) {
+    return this.honeypots.findDeployments(orgId, id);
   }
 }

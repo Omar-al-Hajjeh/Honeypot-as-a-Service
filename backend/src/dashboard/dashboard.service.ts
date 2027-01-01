@@ -5,11 +5,11 @@ import { PrismaService } from '../prisma/prisma.service';
 export class DashboardService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async getOverview(userId: string) {
+  async getOverview(organizationId: string) {
     const [honeypots, events, unreadAlerts] = await this.prisma.$transaction([
-      this.prisma.honeypot.count({ where: { userId } }),
-      this.prisma.attackEvent.count({ where: { honeypot: { userId } } }),
-      this.prisma.alert.count({ where: { userId, isRead: false } }),
+      this.prisma.honeypot.count({ where: { organizationId } }),
+      this.prisma.attackEvent.count({ where: { honeypot: { organizationId } } }),
+      this.prisma.alert.count({ where: { organizationId, isRead: false } }),
     ]);
     return { honeypots, events, unreadAlerts };
   }

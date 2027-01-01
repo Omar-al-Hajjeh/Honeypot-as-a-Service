@@ -13,12 +13,12 @@ export class HoneypotsService {
     });
   }
 
-  async create(userId: string, input: CreateHoneypotDto) {
+  async create(organizationId: string, input: CreateHoneypotDto) {
     const type = await this.prisma.honeypotType.findUnique({ where: { typeId: input.typeId } });
     if (!type) throw new NotFoundException('Honeypot type not found');
     return this.prisma.honeypot.create({
       data: {
-        userId,
+        organizationId,
         name: input.name.trim(),
         typeId: input.typeId,
         ipAddress: input.ipAddress,
@@ -36,9 +36,9 @@ export class HoneypotsService {
     });
   }
 
-  findAll(userId: string) {
+  findAll(organizationId: string) {
     return this.prisma.honeypot.findMany({
-      where: { userId },
+      where: { organizationId },
       orderBy: { createdAt: 'desc' },
       select: {
         honeypotId: true,
@@ -51,9 +51,9 @@ export class HoneypotsService {
     });
   }
 
-  async findOne(userId: string, honeypotId: string) {
+  async findOne(organizationId: string, honeypotId: string) {
     const honeypot = await this.prisma.honeypot.findFirst({
-      where: { honeypotId, userId },
+      where: { honeypotId, organizationId },
       select: {
         honeypotId: true,
         name: true,
@@ -67,8 +67,8 @@ export class HoneypotsService {
     return honeypot;
   }
 
-  async start(userId: string, honeypotId: string) {
-    const honeypot = await this.findOne(userId, honeypotId);
+  async start(organizationId: string, honeypotId: string, createdByUserId: string) {
+    const honeypot = await this.findOne(organizationId, honeypotId);
     if (honeypot.status === 'DEPLOYING' || honeypot.status === 'RUNNING') {
       throw new ConflictException('Honeypot is already starting or running');
     }
@@ -77,7 +77,8 @@ export class HoneypotsService {
       const deployment = await tx.deployment.create({
         data: {
           honeypotId,
-          userId,
+          organizationId,
+          createdByUserId,
           startTime: new Date(),
           status: 'PENDING',
         },
@@ -91,10 +92,10 @@ export class HoneypotsService {
     });
   }
 
-  async stop(userId: string, honeypotId: string) {
-    await this.findOne(userId, honeypotId);
+  async stop(organizationId: string, honeypotId: string) {
+    await this.findOne(organizationId, honeypotId);
     const active = await this.prisma.deployment.findFirst({
-      where: { honeypotId, userId, status: { in: ['PENDING', 'IN_PROGRESS', 'ACTIVE'] } },
+      where: { honeypotId, organizationId, status: { in: ['PENDING', 'IN_PROGRESS', 'ACTIVE'] } },
       orderBy: { startTime: 'desc' },
     });
     if (!active) throw new ConflictException('Honeypot has no active deployment');
@@ -113,10 +114,10 @@ export class HoneypotsService {
     });
   }
 
-  async findDeployments(userId: string, honeypotId: string) {
-    await this.findOne(userId, honeypotId);
+  async findDeployments(organizationId: string, honeypotId: string) {
+    await this.findOne(organizationId, honeypotId);
     return this.prisma.deployment.findMany({
-      where: { honeypotId, userId },
+      where: { honeypotId, organizationId },
       orderBy: { startTime: 'desc' },
     });
   }
