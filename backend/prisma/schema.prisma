@@ -34,6 +34,7 @@ model Organization {
   memberships    Membership[]
   invitations    Invitation[]
   honeypots      Honeypot[]
+  alertRules     AlertRule[]
 
   @@map("organizations")
 }
@@ -151,8 +152,31 @@ model Alert {
   severity       String?     @db.VarChar(20)
   isRead         Boolean?    @map("is_read")
   createdAt      DateTime?   @map("created_at") @db.Timestamp(3)
+  readAt         DateTime?   @map("read_at") @db.Timestamp(3)
+  ruleId         String?     @map("rule_id") @db.Uuid
+  ruleName       String?     @map("rule_name") @db.VarChar(100)
+  ruleCondition  Json?       @map("rule_condition")
   event          AttackEvent @relation(fields: [eventId, organizationId], references: [eventId, organizationId], onDelete: Restrict)
+  rule           AlertRule?  @relation(fields: [ruleId, organizationId], references: [ruleId, organizationId], onDelete: Restrict)
 
   @@index([eventId, organizationId])
   @@map("alerts")
+}
+
+model AlertRule {
+  ruleId         String       @id @default(uuid()) @map("rule_id") @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  name           String       @db.VarChar(100)
+  eventType      String?      @map("event_type") @db.VarChar(100)
+  severity       String?      @db.VarChar(20)
+  enabled        Boolean      @default(true)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamp(3)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamp(3)
+  deletedAt      DateTime?    @map("deleted_at") @db.Timestamp(3)
+  organization   Organization @relation(fields: [organizationId], references: [organizationId], onDelete: Restrict)
+  alerts         Alert[]
+
+  @@unique([ruleId, organizationId])
+  @@index([organizationId, enabled])
+  @@map("alert_rules")
 }

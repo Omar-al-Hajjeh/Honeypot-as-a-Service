@@ -30,14 +30,14 @@ export class AlertsService {
   }
 
   async markRead(organizationId: string, alertId: string) {
+    await this.prisma.alert.updateMany({
+      where: { alertId, organizationId, readAt: null },
+      data: { isRead: true, readAt: new Date() },
+    });
     const alert = await this.prisma.alert.findFirst({
       where: { alertId, organizationId },
-      select: { alertId: true },
     });
     if (!alert) throw new NotFoundException('Alert not found');
-    return this.prisma.alert.update({
-      where: { alertId },
-      data: { isRead: true },
-    });
+    return alert;
   }
 }

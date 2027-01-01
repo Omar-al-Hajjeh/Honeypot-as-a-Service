@@ -3,10 +3,14 @@ import { PrismaService } from '../prisma/prisma.service';
 import { SensorIdentity } from './ingest-key.guard';
 import { isUniqueViolation } from './ingest-key.service';
 import { IngestEventDto } from './ingest.dto';
+import { AlertEvaluatorService } from '../alerts/alert-evaluator.service';
 
 @Injectable()
 export class IngestService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly alerts: AlertEvaluatorService,
+  ) {}
 
   async submit(sensor: SensorIdentity, input: IngestEventDto) {
     try {
@@ -17,8 +21,7 @@ export class IngestService {
           WHERE key_id = ${sensor.keyId}::uuid AND revoked_at IS NULL FOR SHARE
         `;
         if (!active.length) throw new UnauthorizedException('Valid sensor key required');
-        return tx.attackEvent.create({
-          select: { eventId: true },
+        const event = await tx.attackEvent.create({
           data: {
             honeypotId: sensor.honeypotId,
             organizationId: sensor.organizationId,
@@ -30,6 +33,8 @@ export class IngestService {
             severity: input.severity,
           },
         });
+        await this.alerts.evaluate(tx, event);
+        return event;
       });
       return { eventId: event.eventId, duplicate: false };
     } catch (error) {

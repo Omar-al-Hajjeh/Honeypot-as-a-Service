@@ -1,10 +1,14 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateEventDto } from './dto/create-event.dto';
+import { AlertEvaluatorService } from '../alerts/alert-evaluator.service';
 
 @Injectable()
 export class EventsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly alerts: AlertEvaluatorService,
+  ) {}
 
   async create(organizationId: string, input: CreateEventDto) {
     const honeypot = await this.prisma.honeypot.findFirst({
@@ -13,16 +17,20 @@ export class EventsService {
     });
     if (!honeypot) throw new NotFoundException('Honeypot not found');
 
-    return this.prisma.attackEvent.create({
-      data: {
-        honeypotId: honeypot.honeypotId,
-        organizationId,
-        sourceIp: input.sourceIp,
-        eventType: input.eventType.trim(),
-        description: input.description?.trim(),
-        severity: input.severity?.trim(),
-        timestamp: new Date(),
-      },
+    return this.prisma.$transaction(async (tx) => {
+      const event = await tx.attackEvent.create({
+        data: {
+          honeypotId: honeypot.honeypotId,
+          organizationId,
+          sourceIp: input.sourceIp,
+          eventType: input.eventType.trim(),
+          description: input.description?.trim(),
+          severity: input.severity?.trim(),
+          timestamp: new Date(),
+        },
+      });
+      await this.alerts.evaluate(tx, event);
+      return event;
     });
   }
 
