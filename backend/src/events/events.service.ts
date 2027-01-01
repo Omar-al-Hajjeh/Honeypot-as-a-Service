@@ -1,33 +1,42 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateEventDto } from './dto/create-event.dto';
+import { AlertEvaluatorService } from '../alerts/alert-evaluator.service';
 
 @Injectable()
 export class EventsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly alerts: AlertEvaluatorService,
+  ) {}
 
-  async create(userId: string, input: CreateEventDto) {
+  async create(organizationId: string, input: CreateEventDto) {
     const honeypot = await this.prisma.honeypot.findFirst({
-      where: { honeypotId: input.honeypotId, userId },
+      where: { honeypotId: input.honeypotId, organizationId },
       select: { honeypotId: true },
     });
     if (!honeypot) throw new NotFoundException('Honeypot not found');
 
-    return this.prisma.attackEvent.create({
-      data: {
-        honeypotId: honeypot.honeypotId,
-        sourceIp: input.sourceIp,
-        eventType: input.eventType.trim(),
-        description: input.description?.trim(),
-        severity: input.severity?.trim(),
-        timestamp: new Date(),
-      },
+    return this.prisma.$transaction(async (tx) => {
+      const event = await tx.attackEvent.create({
+        data: {
+          honeypotId: honeypot.honeypotId,
+          organizationId,
+          sourceIp: input.sourceIp,
+          eventType: input.eventType.trim(),
+          description: input.description?.trim(),
+          severity: input.severity?.trim(),
+          timestamp: new Date(),
+        },
+      });
+      await this.alerts.evaluate(tx, event);
+      return event;
     });
   }
 
-  async findAll(userId: string, limit: number, honeypotId?: string) {
+  async findAll(organizationId: string, limit: number, honeypotId?: string) {
     const where = {
-      honeypot: { userId },
+      honeypot: { organizationId },
       ...(honeypotId ? { honeypotId } : {}),
     };
     const [items, total] = await this.prisma.$transaction([
@@ -41,9 +50,9 @@ export class EventsService {
     return { items, total };
   }
 
-  async findOne(userId: string, eventId: string) {
+  async findOne(organizationId: string, eventId: string) {
     const event = await this.prisma.attackEvent.findFirst({
-      where: { eventId, honeypot: { userId } },
+      where: { eventId, honeypot: { organizationId } },
     });
     if (!event) throw new NotFoundException('Event not found');
     return event;

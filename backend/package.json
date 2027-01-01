@@ -8,7 +8,11 @@
     "start": "nest start",
     "start:dev": "nest start --watch",
     "db:generate": "prisma generate",
-    "db:push": "prisma db push"
+    "test": "jest --config jest.config.cjs --runInBand",
+    "test:unit": "jest --config jest.config.cjs --runInBand",
+    "test:e2e": "jest --config jest.e2e.config.cjs --runInBand",
+    "db:migrate": "prisma migrate deploy",
+    "db:migrate:dev": "prisma migrate dev"
   },
   "devDependencies": {
     "@nestjs/cli": "^11.0.0",
@@ -35,7 +39,8 @@
     "dotenv": "^18.0.10",
     "pg": "^8.23.1",
     "reflect-metadata": "^0.2.2",
-    "rxjs": "^7.8.2"
+    "rxjs": "^7.8.2",
+    "@nestjs/throttler": "^6.8.0"
   },
   "allowScripts": {
     "@prisma/engines": true,

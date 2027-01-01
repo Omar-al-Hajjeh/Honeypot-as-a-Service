@@ -5,24 +5,39 @@ import { PrismaService } from '../prisma/prisma.service';
 export class AlertsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  findAll(userId: string) {
-    return this.prisma.alert.findMany({
-      where: { userId },
-      orderBy: { createdAt: 'desc' },
-      include: {
-        event: {
-          select: { eventId: true, honeypotId: true, eventType: true, severity: true, timestamp: true },
+  async findAll(organizationId: string, page: number, limit: number) {
+    const [items, total] = await this.prisma.$transaction([
+      this.prisma.alert.findMany({
+        where: { organizationId },
+        orderBy: [{ createdAt: 'desc' }, { alertId: 'desc' }],
+        skip: (page - 1) * limit,
+        take: limit,
+        include: {
+          event: {
+            select: {
+              eventId: true,
+              honeypotId: true,
+              eventType: true,
+              severity: true,
+              timestamp: true,
+            },
+          },
         },
-      },
-    });
+      }),
+      this.prisma.alert.count({ where: { organizationId } }),
+    ]);
+    return { items, total, page, limit };
   }
 
-  async markRead(userId: string, alertId: string) {
-    const alert = await this.prisma.alert.findFirst({ where: { alertId, userId }, select: { alertId: true } });
-    if (!alert) throw new NotFoundException('Alert not found');
-    return this.prisma.alert.update({
-      where: { alertId },
-      data: { isRead: true },
+  async markRead(organizationId: string, alertId: string) {
+    await this.prisma.alert.updateMany({
+      where: { alertId, organizationId, readAt: null },
+      data: { isRead: true, readAt: new Date() },
     });
+    const alert = await this.prisma.alert.findFirst({
+      where: { alertId, organizationId },
+    });
+    if (!alert) throw new NotFoundException('Alert not found');
+    return alert;
   }
 }

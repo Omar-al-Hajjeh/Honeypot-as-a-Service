@@ -1,19 +1,22 @@
-import { Controller, Get, Param, ParseUUIDPipe, Patch, Req, UseGuards } from '@nestjs/common';
+import { Controller, Get, Param, ParseUUIDPipe, Patch, Query, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { OrganizationRole as R } from '../generated/prisma-client/client';
+import { OrganizationGuard, OrganizationRoles } from '../organizations/organization.guard';
 import { AlertsService } from './alerts.service';
+import { ListAlertsDto } from './dto/list-alerts.dto';
 
-@Controller('alerts')
-@UseGuards(JwtAuthGuard)
+@Controller('organizations/:orgId/alerts')
+@UseGuards(JwtAuthGuard, OrganizationGuard)
+@OrganizationRoles(R.ADMIN, R.MEMBER, R.VIEWER)
 export class AlertsController {
   constructor(private readonly alerts: AlertsService) {}
-
   @Get()
-  findAll(@Req() request: { user: { userId: string } }) {
-    return this.alerts.findAll(request.user.userId);
+  list(@Param('orgId') orgId: string, @Query() query: ListAlertsDto) {
+    return this.alerts.findAll(orgId, query.page, query.limit);
   }
-
   @Patch(':id/read')
-  markRead(@Req() request: { user: { userId: string } }, @Param('id', ParseUUIDPipe) id: string) {
-    return this.alerts.markRead(request.user.userId, id);
+  @OrganizationRoles(R.ADMIN, R.MEMBER)
+  read(@Param('orgId') orgId: string, @Param('id', ParseUUIDPipe) id: string) {
+    return this.alerts.markRead(orgId, id);
   }
 }
