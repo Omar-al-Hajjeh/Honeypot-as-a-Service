@@ -8,7 +8,7 @@ Configure `DATABASE_URL` and a random `JWT_SECRET` of at least 32 characters in 
 node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 ```
 
-Install dependencies, generate Prisma Client, and sync the schema with the development database:
+Install dependencies and generate Prisma Client before building or starting the backend. The generated client is not tracked in Git. For local development, sync the schema with the development database:
 
 ```powershell
 npm install
