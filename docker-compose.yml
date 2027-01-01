@@ -1,0 +1,85 @@
+# Setup and verification are documented in honeypots/ssh/README.md.
+name: haas-local-cowrie
+
+services:
+  network-guard:
+    build: ./honeypots/ssh/network-guard
+    cap_drop: [ALL]
+    cap_add: [NET_ADMIN]
+    security_opt: [no-new-privileges:true]
+    sysctls:
+      net.ipv6.conf.all.disable_ipv6: "1"
+      net.ipv6.conf.default.disable_ipv6: "1"
+    networks: [decoy]
+    ports:
+      - "127.0.0.1:2222:2222"
+    healthcheck:
+      test: ["CMD", "test", "-f", "/tmp/firewall-ready"]
+      interval: 2s
+      timeout: 2s
+      retries: 15
+
+  volume-init:
+    image: alpine:3.21
+    network_mode: none
+    environment:
+      FORWARDER_UID: "${COWRIE_FORWARDER_UID:-999}"
+    cap_drop: [ALL]
+    cap_add: [CHOWN, FOWNER]
+    security_opt: [no-new-privileges:true]
+    command: ["sh", "-c", "case $$FORWARDER_UID in ''|*[!0-9]*|0) exit 1;; esac; chown 999:999 /logs && chown $$FORWARDER_UID:999 /state && chmod 0750 /logs && chmod 0700 /state"]
+    volumes:
+      - cowrie-logs:/logs
+      - forwarder-state:/state
+
+  cowrie:
+    image: cowrie/cowrie:3.1.14@sha256:0e3237cd74b5f838b0e5ca7fbd12eb9667592b50ae66317f55d3a18227baea9e
+    network_mode: "service:network-guard"
+    depends_on:
+      network-guard:
+        condition: service_healthy
+      volume-init:
+        condition: service_completed_successfully
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    read_only: true
+    environment:
+      COWRIE_HONEYPOT_BACKEND: shell
+      COWRIE_TELNET_ENABLED: "false"
+    volumes:
+      - cowrie-etc:/cowrie/cowrie-git/etc
+      - cowrie-var:/cowrie/cowrie-git/var
+      - cowrie-logs:/cowrie/cowrie-git/var/log/cowrie
+
+  forwarder:
+    build: ./honeypots/ssh/forwarder
+    depends_on:
+      volume-init:
+        condition: service_completed_successfully
+      cowrie:
+        condition: service_started
+    user: "${COWRIE_FORWARDER_UID:-999}:999"
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    read_only: true
+    environment:
+      INGEST_URL: "${COWRIE_INGEST_URL:-http://host.docker.internal:3000/api/v1/ingest/events}"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    secrets: [cowrie-ingest-key]
+    volumes:
+      - cowrie-logs:/logs:ro
+      - forwarder-state:/state
+
+networks:
+  decoy: {}
+
+volumes:
+  cowrie-etc:
+  cowrie-var:
+  cowrie-logs:
+  forwarder-state:
+
+secrets:
+  cowrie-ingest-key:
+    file: "${COWRIE_KEY_FILE:-./.local/cowrie-ingest-key}"
