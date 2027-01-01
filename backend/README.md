@@ -46,6 +46,18 @@ Event severity, when supplied, must be LOW, MEDIUM, HIGH or CRITICAL. Descriptio
 
 The alerts list accepts `page` (default 1) and `limit` (default 50, maximum 100), returning `items`, `total`, `page` and `limit`.
 
+## Sensor ingestion
+
+An organization administrator can manage a honeypot's key using their user Bearer token.
+
+- `POST /organizations/:orgId/honeypots/:id/ingest-key` creates a key and returns it once.
+- `POST /organizations/:orgId/honeypots/:id/ingest-key/rotate` replaces the key and returns the new value once. It also reactivates a revoked key.
+- `DELETE /organizations/:orgId/honeypots/:id/ingest-key` revokes the active key.
+
+Send sensor events to `POST /ingest/events` with `Authorization: Bearer <sensor-key>`. Use HTTPS outside local development. Store the key in the forwarder's secret configuration and keep it out of logs. The sensor endpoint derives the honeypot and organization from the key and rejects user JWTs.
+
+The request contains `externalEventId`, `sourceIp`, `eventType` and an ISO 8601 `timestamp` with a timezone. Optional fields are `description` and `severity`. The response contains `eventId` and `duplicate`. Use a stable external ID for each event across retries. Reusing an ID for the same honeypot returns the first receipt without creating another event.
+
 Honeypot, event, alert and dashboard routes are under `/organizations/:orgId`. Honeypot start and stop currently update database records only.
 
 ## Tests

@@ -78,22 +78,34 @@ model HoneypotType {
 }
 
 model Honeypot {
-  honeypotId     String        @id @default(uuid()) @map("honeypot_id") @db.Uuid
-  organizationId String        @map("organization_id") @db.Uuid
-  typeId         Int           @map("type_id")
-  name           String        @db.VarChar(100)
-  ipAddress      String        @map("ip_address") @db.VarChar(45)
-  status         String        @db.VarChar(30)
-  createdAt      DateTime?     @map("created_at") @db.Timestamp(3)
-  organization   Organization  @relation(fields: [organizationId], references: [organizationId], onDelete: Restrict)
-  type           HoneypotType  @relation(fields: [typeId], references: [typeId], onDelete: Restrict)
+  honeypotId     String             @id @default(uuid()) @map("honeypot_id") @db.Uuid
+  organizationId String             @map("organization_id") @db.Uuid
+  typeId         Int                @map("type_id")
+  name           String             @db.VarChar(100)
+  ipAddress      String             @map("ip_address") @db.VarChar(45)
+  status         String             @db.VarChar(30)
+  createdAt      DateTime?          @map("created_at") @db.Timestamp(3)
+  organization   Organization       @relation(fields: [organizationId], references: [organizationId], onDelete: Restrict)
+  type           HoneypotType       @relation(fields: [typeId], references: [typeId], onDelete: Restrict)
   deployments    Deployment[]
   attackEvents   AttackEvent[]
+  ingestKey      HoneypotIngestKey?
 
   @@unique([honeypotId, organizationId])
   @@index([organizationId])
   @@index([typeId])
   @@map("honeypots")
+}
+
+model HoneypotIngestKey {
+  keyId      String    @id @default(uuid()) @map("key_id") @db.Uuid
+  honeypotId String    @unique @map("honeypot_id") @db.Uuid
+  keyHash    String    @unique @map("key_hash") @db.VarChar(64)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamp(3)
+  revokedAt  DateTime? @map("revoked_at") @db.Timestamp(3)
+  honeypot   Honeypot  @relation(fields: [honeypotId], references: [honeypotId], onDelete: Restrict)
+
+  @@map("honeypot_ingest_keys")
 }
 
 model Deployment {
@@ -113,18 +125,20 @@ model Deployment {
 }
 
 model AttackEvent {
-  eventId        String   @id @default(uuid()) @map("event_id") @db.Uuid
-  honeypotId     String   @map("honeypot_id") @db.Uuid
-  organizationId String   @map("organization_id") @db.Uuid
-  sourceIp       String   @map("source_ip") @db.VarChar(45)
-  eventType      String   @map("event_type") @db.VarChar(100)
-  timestamp      DateTime @db.Timestamp(3)
-  description    String?  @db.Text
-  severity       String?  @db.VarChar(20)
-  honeypot       Honeypot @relation(fields: [honeypotId, organizationId], references: [honeypotId, organizationId], onDelete: Restrict)
-  alerts         Alert[]
+  eventId         String   @id @default(uuid()) @map("event_id") @db.Uuid
+  honeypotId      String   @map("honeypot_id") @db.Uuid
+  organizationId  String   @map("organization_id") @db.Uuid
+  externalEventId String?  @map("external_event_id") @db.VarChar(200)
+  sourceIp        String   @map("source_ip") @db.VarChar(45)
+  eventType       String   @map("event_type") @db.VarChar(100)
+  timestamp       DateTime @db.Timestamp(3)
+  description     String?  @db.Text
+  severity        String?  @db.VarChar(20)
+  honeypot        Honeypot @relation(fields: [honeypotId, organizationId], references: [honeypotId, organizationId], onDelete: Restrict)
+  alerts          Alert[]
 
   @@unique([eventId, organizationId])
+  @@unique([honeypotId, externalEventId])
   @@index([honeypotId, organizationId])
   @@map("attack_events")
 }

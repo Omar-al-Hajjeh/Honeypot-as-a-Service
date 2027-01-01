@@ -1,0 +1,51 @@
+import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { PrismaService } from '../prisma/prisma.service';
+import { SensorIdentity } from './ingest-key.guard';
+import { isUniqueViolation } from './ingest-key.service';
+import { IngestEventDto } from './ingest.dto';
+
+@Injectable()
+export class IngestService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async submit(sensor: SensorIdentity, input: IngestEventDto) {
+    try {
+      const event = await this.prisma.$transaction(async (tx) => {
+        // Serialize acceptance with key rotation and revocation.
+        const active = await tx.$queryRaw<Array<{ key_id: string }>>`
+          SELECT key_id FROM honeypot_ingest_keys
+          WHERE key_id = ${sensor.keyId}::uuid AND revoked_at IS NULL FOR SHARE
+        `;
+        if (!active.length) throw new UnauthorizedException('Valid sensor key required');
+        return tx.attackEvent.create({
+          select: { eventId: true },
+          data: {
+            honeypotId: sensor.honeypotId,
+            organizationId: sensor.organizationId,
+            externalEventId: input.externalEventId,
+            sourceIp: input.sourceIp,
+            eventType: input.eventType.trim(),
+            timestamp: new Date(input.timestamp),
+            description: input.description?.trim(),
+            severity: input.severity,
+          },
+        });
+      });
+      return { eventId: event.eventId, duplicate: false };
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        const existing = await this.prisma.attackEvent.findUnique({
+          where: {
+            honeypotId_externalEventId: {
+              honeypotId: sensor.honeypotId,
+              externalEventId: input.externalEventId,
+            },
+          },
+          select: { eventId: true },
+        });
+        if (existing) return { eventId: existing.eventId, duplicate: true };
+      }
+      throw error;
+    }
+  }
+}

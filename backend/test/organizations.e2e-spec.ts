@@ -71,6 +71,7 @@ describe('Organization isolation (e2e)', () => {
       await prisma.alert.deleteMany({ where: { organizationId } });
       await prisma.attackEvent.deleteMany({ where: { organizationId } });
       await prisma.deployment.deleteMany({ where: { organizationId } });
+      await prisma.honeypotIngestKey.deleteMany({ where: { honeypot: { organizationId } } });
       await prisma.honeypot.deleteMany({ where: { organizationId } });
       await prisma.invitation.deleteMany({ where: { organizationId } });
       await prisma.membership.deleteMany({ where: { organizationId } });
@@ -192,5 +193,56 @@ describe('Organization isolation (e2e)', () => {
     expect(await Promise.all(['SSH', 'HTTP'].map(count))).toEqual(
       before.map((n) => Math.max(1, n)),
     );
+  });
+
+  it('scopes sensor writes, deduplicates retries and invalidates rotated or revoked keys', async () => {
+    const keyPath = `/organizations/${orgs[0]}/honeypots/${potId}/ingest-key`;
+    await api(tokens[1], 'post', keyPath).expect(403);
+    const created = await api(tokens[0], 'post', keyPath).expect(201);
+    const key = created.body.key as string;
+    const stored = await prisma.honeypotIngestKey.findUniqueOrThrow({
+      where: { honeypotId: potId },
+    });
+    expect(stored.keyHash).toMatch(/^[0-9a-f]{64}$/);
+    expect(stored.keyHash).not.toBe(key);
+    await api(tokens[0], 'post', keyPath).expect(409);
+    const event = {
+      externalEventId: 'sensor-session:1',
+      sourceIp: '192.0.2.10',
+      eventType: 'SSH_LOGIN',
+      timestamp: '2026-01-02T03:04:05.123Z',
+      severity: 'MEDIUM',
+    };
+    const submit = (credential: string, body: object = event) =>
+      request(app.getHttpServer())
+        .post('/api/v1/ingest/events')
+        .set('Authorization', `Bearer ${credential}`)
+        .send(body);
+    await submit(tokens[0]).expect(401);
+    await submit(key, { ...event, timestamp: 'invalid' }).expect(400);
+    const responses = await Promise.all([
+      submit(key, { ...event, honeypotId: randomUUID(), organizationId: orgs[1] }),
+      submit(key),
+    ]);
+    expect(responses.map((r) => r.status)).toEqual([201, 201]);
+    expect(responses[0].body.eventId).toBe(responses[1].body.eventId);
+    expect(responses.map((r) => r.body.duplicate).sort()).toEqual([false, true]);
+    const saved = await prisma.attackEvent.findUniqueOrThrow({
+      where: { eventId: responses[0].body.eventId },
+    });
+    expect(saved).toMatchObject({
+      honeypotId: potId,
+      organizationId: orgs[0],
+      timestamp: new Date(event.timestamp),
+    });
+    await request(app.getHttpServer())
+      .get('/api/v1/auth/me')
+      .set('Authorization', `Bearer ${key}`)
+      .expect(401);
+    const rotated = await api(tokens[0], 'post', `${keyPath}/rotate`).expect(201);
+    await submit(key).expect(401);
+    await submit(rotated.body.key, { ...event, externalEventId: 'sensor-session:2' }).expect(201);
+    await api(tokens[0], 'delete', keyPath).expect(200);
+    await submit(rotated.body.key).expect(401);
   });
 });
