@@ -30,7 +30,7 @@ export class EventsController {
   list(
     @Param('orgId') orgId: string,
     @Query('limit', new DefaultValuePipe(100), ParseIntPipe) limit: number,
-    @Query('honeypotId') honeypotId?: string,
+    @Query('honeypotId', new ParseUUIDPipe({ optional: true })) honeypotId?: string,
   ) {
     return this.events.findAll(orgId, limit, honeypotId);
   }

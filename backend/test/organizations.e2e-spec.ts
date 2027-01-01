@@ -2,6 +2,9 @@ import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import * as dotenv from 'dotenv';
 import { randomUUID } from 'node:crypto';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { resolve } from 'node:path';
 import request = require('supertest');
 import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/prisma/prisma.service';
@@ -123,5 +126,71 @@ describe('Organization isolation (e2e)', () => {
     await api(tokens[0], 'delete', `${base}/members/${userIds[1]}`).expect(200);
     await api(tokens[1], 'get', `${base}/honeypots`).expect(403);
     await api(tokens[0], 'delete', `${base}/members/${userIds[0]}`).expect(409);
+  });
+
+  it('validates severity, description and honeypot query IDs', async () => {
+    const base = `/organizations/${orgs[0]}/events`;
+    const event = { honeypotId: potId, sourceIp: '192.0.2.1', eventType: 'TEST' };
+    await api(tokens[0], 'post', base)
+      .send({ ...event, severity: 'INVALID' })
+      .expect(400);
+    await api(tokens[0], 'post', base)
+      .send({ ...event, description: 'x'.repeat(2049) })
+      .expect(400);
+    await api(tokens[0], 'get', `${base}?honeypotId=invalid`).expect(400);
+    await api(tokens[0], 'get', `${base}?honeypotId=${potId}`).expect(200);
+    await api(tokens[0], 'post', base)
+      .send({ ...event, severity: 'HIGH' })
+      .expect(201);
+  });
+
+  it('creates only one deployment for concurrent start requests', async () => {
+    const base = `/organizations/${orgs[0]}/honeypots`;
+    const created = await api(tokens[0], 'post', base)
+      .send({ name: 'Concurrent test', typeId, ipAddress: '127.0.0.1' })
+      .expect(201);
+    const id = created.body.honeypotId;
+    const responses = await Promise.all([
+      api(tokens[0], 'post', `${base}/${id}/start`),
+      api(tokens[0], 'post', `${base}/${id}/start`),
+    ]);
+    expect(responses.map((r) => r.status).sort()).toEqual([201, 409]);
+    expect(
+      await prisma.deployment.count({ where: { honeypotId: id, organizationId: orgs[0] } }),
+    ).toBe(1);
+  });
+
+  it('paginates alerts with stable, non-overlapping pages', async () => {
+    await prisma.alert.createMany({
+      data: Array.from({ length: 3 }, () => ({
+        eventId,
+        organizationId: orgs[0],
+        message: 'Pagination test',
+        isRead: false,
+        createdAt: new Date('2026-01-01T00:00:00Z'),
+      })),
+    });
+    const base = `/organizations/${orgs[0]}/alerts`;
+    const first = await api(tokens[0], 'get', `${base}?page=1&limit=2`).expect(200);
+    const second = await api(tokens[0], 'get', `${base}?page=2&limit=2`).expect(200);
+    expect(first.body.total).toBe(4);
+    expect(second.body.total).toBe(4);
+    const ids = [...first.body.items, ...second.body.items].map(
+      (a: { alertId: string }) => a.alertId,
+    );
+    expect(new Set(ids).size).toBe(4);
+    await api(tokens[0], 'get', `${base}?limit=101`).expect(400);
+    await api(tokens[0], 'get', `${base}?page=0`).expect(400);
+  });
+
+  it('seeds SSH and HTTP idempotently across concurrent runs', async () => {
+    const count = (typeName: string) => prisma.honeypotType.count({ where: { typeName } });
+    const before = await Promise.all(['SSH', 'HTTP'].map(count));
+    const run = () => promisify(execFile)(process.execPath, [resolve('prisma/seed.cjs')]);
+    await Promise.all([run(), run()]);
+    await run();
+    expect(await Promise.all(['SSH', 'HTTP'].map(count))).toEqual(
+      before.map((n) => Math.max(1, n)),
+    );
   });
 });

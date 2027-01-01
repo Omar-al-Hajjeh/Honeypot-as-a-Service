@@ -12,6 +12,7 @@ From `backend/` run
 npm ci
 npm run db:generate
 npx prisma migrate deploy
+npx prisma db seed
 npx nest build
 npm run start:dev
 ```
@@ -38,6 +39,12 @@ Register and log in through `POST /auth/register` and `POST /auth/login`. Use th
 - `DELETE /organizations/:orgId/members/:userId` removes a member.
 
 Roles are ADMIN, MEMBER and VIEWER. Administrators manage membership. Members can create and start or stop honeypots, submit events and mark alerts read. Viewers can read organization data. The last administrator cannot be removed or demoted.
+
+Registration allows 5 requests per minute per client IP and login allows 10. The default in-memory limiter applies per API process.
+
+Event severity, when supplied, must be LOW, MEDIUM, HIGH or CRITICAL. Descriptions are limited to 2,048 characters. The events list accepts an optional UUID `honeypotId`.
+
+The alerts list accepts `page` (default 1) and `limit` (default 50, maximum 100), returning `items`, `total`, `page` and `limit`.
 
 Honeypot, event, alert and dashboard routes are under `/organizations/:orgId`. Honeypot start and stop currently update database records only.
 

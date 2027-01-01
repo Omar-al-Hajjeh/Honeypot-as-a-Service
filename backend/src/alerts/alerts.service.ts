@@ -5,22 +5,28 @@ import { PrismaService } from '../prisma/prisma.service';
 export class AlertsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  findAll(organizationId: string) {
-    return this.prisma.alert.findMany({
-      where: { organizationId },
-      orderBy: { createdAt: 'desc' },
-      include: {
-        event: {
-          select: {
-            eventId: true,
-            honeypotId: true,
-            eventType: true,
-            severity: true,
-            timestamp: true,
+  async findAll(organizationId: string, page: number, limit: number) {
+    const [items, total] = await this.prisma.$transaction([
+      this.prisma.alert.findMany({
+        where: { organizationId },
+        orderBy: [{ createdAt: 'desc' }, { alertId: 'desc' }],
+        skip: (page - 1) * limit,
+        take: limit,
+        include: {
+          event: {
+            select: {
+              eventId: true,
+              honeypotId: true,
+              eventType: true,
+              severity: true,
+              timestamp: true,
+            },
           },
         },
-      },
-    });
+      }),
+      this.prisma.alert.count({ where: { organizationId } }),
+    ]);
+    return { items, total, page, limit };
   }
 
   async markRead(organizationId: string, alertId: string) {

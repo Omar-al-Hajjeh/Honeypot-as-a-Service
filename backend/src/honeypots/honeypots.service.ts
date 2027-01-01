@@ -68,12 +68,17 @@ export class HoneypotsService {
   }
 
   async start(organizationId: string, honeypotId: string, createdByUserId: string) {
-    const honeypot = await this.findOne(organizationId, honeypotId);
-    if (honeypot.status === 'DEPLOYING' || honeypot.status === 'RUNNING') {
-      throw new ConflictException('Honeypot is already starting or running');
-    }
-
+    await this.findOne(organizationId, honeypotId);
     return this.prisma.$transaction(async (tx) => {
+      // The conditional update acquires the row lock and rechecks status after
+      // concurrent transactions commit.
+      const claimed = await tx.honeypot.updateMany({
+        where: { honeypotId, organizationId, status: { notIn: ['DEPLOYING', 'RUNNING'] } },
+        data: { status: 'DEPLOYING' },
+      });
+      if (claimed.count !== 1) {
+        throw new ConflictException('Honeypot is already starting or running');
+      }
       const deployment = await tx.deployment.create({
         data: {
           honeypotId,
@@ -83,9 +88,8 @@ export class HoneypotsService {
           status: 'PENDING',
         },
       });
-      const updated = await tx.honeypot.update({
+      const updated = await tx.honeypot.findUniqueOrThrow({
         where: { honeypotId },
-        data: { status: 'DEPLOYING' },
         select: { honeypotId: true, name: true, status: true },
       });
       return { honeypot: updated, deployment };
