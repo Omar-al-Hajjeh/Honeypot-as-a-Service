@@ -8,7 +8,10 @@
     "start": "nest start",
     "start:dev": "nest start --watch",
     "db:generate": "prisma generate",
-    "db:push": "prisma db push"
+    "db:push": "prisma db push",
+    "test": "jest --config jest.config.cjs --runInBand",
+    "test:unit": "jest --config jest.config.cjs --runInBand",
+    "test:e2e": "jest --config jest.e2e.config.cjs --runInBand"
   },
   "devDependencies": {
     "@nestjs/cli": "^11.0.0",

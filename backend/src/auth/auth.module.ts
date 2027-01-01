@@ -7,6 +7,7 @@ import { JwtAuthGuard } from './jwt-auth.guard';
 @Module({
   imports: [
     JwtModule.registerAsync({
+      global: true,
       useFactory: () => {
         const secret = process.env.JWT_SECRET;
         if (!secret || secret.length < 32) {
@@ -18,5 +19,6 @@ import { JwtAuthGuard } from './jwt-auth.guard';
   ],
   controllers: [AuthController],
   providers: [AuthService, JwtAuthGuard],
+  exports: [JwtModule, JwtAuthGuard],
 })
 export class AuthModule {}
