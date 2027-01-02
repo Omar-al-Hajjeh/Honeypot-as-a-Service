@@ -175,14 +175,13 @@ describe('Organization alert rules (e2e)', () => {
     expect(other.body.total).toBe(0);
   });
 
-  it('deduplicates concurrent sensor submissions and evaluates severity-only rules', async () => {
-    await createRule({ name: 'Critical', severity: 'CRITICAL' }).expect(201);
+  it('assigns Cowrie severity and creates only one alert on resubmission', async () => {
+    await createRule({ name: 'High', severity: 'HIGH' }).expect(201);
     const key = await api(0, 'post', `${base()}/honeypots/${potId}/ingest-key`).expect(201);
     const body = {
       externalEventId: 'alert-retry',
       sourceIp: '192.0.2.2',
-      eventType: 'ssh.sensor',
-      severity: 'CRITICAL',
+      eventType: 'cowrie.login.success',
       timestamp: '2026-01-02T03:04:05Z',
     };
     const submit = () =>
@@ -193,6 +192,17 @@ describe('Organization alert rules (e2e)', () => {
         .expect(201);
     const [a, b] = await Promise.all([submit(), submit()]);
     expect(a.body.eventId).toBe(b.body.eventId);
+    expect([a.body.duplicate, b.body.duplicate].sort()).toEqual([false, true]);
+    const event = await prisma.attackEvent.findUniqueOrThrow({ where: { eventId: a.body.eventId } });
+    expect(event.severity).toBe('HIGH');
     expect(await prisma.alert.count({ where: { eventId: a.body.eventId } })).toBe(1);
+
+    const override = await request(app.getHttpServer())
+      .post('/api/v1/ingest/events')
+      .set('Authorization', `Bearer ${key.body.key}`)
+      .send({ ...body, externalEventId: 'alert-override', severity: 'LOW' })
+      .expect(201);
+    expect(await prisma.attackEvent.findUniqueOrThrow({ where: { eventId: override.body.eventId } }))
+      .toMatchObject({ severity: 'HIGH' });
   });
 });
