@@ -4,6 +4,7 @@ import { SensorIdentity } from './ingest-key.guard';
 import { isUniqueViolation } from './ingest-key.service';
 import { IngestEventDto } from './ingest.dto';
 import { AlertEvaluatorService } from '../alerts/alert-evaluator.service';
+import { severityForEventType } from './event-severity';
 
 @Injectable()
 export class IngestService {
@@ -13,6 +14,7 @@ export class IngestService {
   ) {}
 
   async submit(sensor: SensorIdentity, input: IngestEventDto) {
+    const eventType = input.eventType.trim();
     try {
       const event = await this.prisma.$transaction(async (tx) => {
         // Serialize acceptance with key rotation and revocation.
@@ -27,10 +29,10 @@ export class IngestService {
             organizationId: sensor.organizationId,
             externalEventId: input.externalEventId,
             sourceIp: input.sourceIp,
-            eventType: input.eventType.trim(),
+            eventType,
             timestamp: new Date(input.timestamp),
             description: input.description?.trim(),
-            severity: input.severity,
+            severity: severityForEventType(eventType),
           },
         });
         await this.alerts.evaluate(tx, event);
