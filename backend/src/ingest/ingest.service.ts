@@ -5,12 +5,14 @@ import { isUniqueViolation } from './ingest-key.service';
 import { IngestEventDto } from './ingest.dto';
 import { AlertEvaluatorService } from '../alerts/alert-evaluator.service';
 import { severityForEventType } from './event-severity';
+import { IngestRateLimiter } from './ingest-rate-limiter';
 
 @Injectable()
 export class IngestService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly alerts: AlertEvaluatorService,
+    private readonly rateLimiter: IngestRateLimiter,
   ) {}
 
   async submit(sensor: SensorIdentity, input: IngestEventDto) {
@@ -23,6 +25,18 @@ export class IngestService {
           WHERE key_id = ${sensor.keyId}::uuid AND revoked_at IS NULL FOR SHARE
         `;
         if (!active.length) throw new UnauthorizedException('Valid sensor key required');
+        await this.rateLimiter.consume(tx, sensor.keyId);
+        // Count retries too, without rolling back the rate bucket on a duplicate.
+        const existing = await tx.attackEvent.findUnique({
+          where: {
+            honeypotId_externalEventId: {
+              honeypotId: sensor.honeypotId,
+              externalEventId: input.externalEventId,
+            },
+          },
+          select: { eventId: true },
+        });
+        if (existing) return { eventId: existing.eventId, duplicate: true };
         const event = await tx.attackEvent.create({
           data: {
             honeypotId: sensor.honeypotId,
@@ -36,9 +50,9 @@ export class IngestService {
           },
         });
         await this.alerts.evaluate(tx, event);
-        return event;
+        return { eventId: event.eventId, duplicate: false };
       });
-      return { eventId: event.eventId, duplicate: false };
+      return event;
     } catch (error) {
       if (isUniqueViolation(error)) {
         const existing = await this.prisma.attackEvent.findUnique({
