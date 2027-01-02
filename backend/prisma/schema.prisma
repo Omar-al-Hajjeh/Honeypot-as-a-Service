@@ -91,6 +91,7 @@ model Honeypot {
   deployments    Deployment[]
   attackEvents   AttackEvent[]
   ingestKey      HoneypotIngestKey?
+  alertWindows   AlertWindow[]
 
   @@unique([honeypotId, organizationId])
   @@index([organizationId])
@@ -105,6 +106,7 @@ model HoneypotIngestKey {
   createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamp(3)
   revokedAt  DateTime? @map("revoked_at") @db.Timestamp(3)
   honeypot   Honeypot  @relation(fields: [honeypotId], references: [honeypotId], onDelete: Restrict)
+  rateBucket IngestRateBucket?
 
   @@map("honeypot_ingest_keys")
 }
@@ -175,8 +177,31 @@ model AlertRule {
   deletedAt      DateTime?    @map("deleted_at") @db.Timestamp(3)
   organization   Organization @relation(fields: [organizationId], references: [organizationId], onDelete: Restrict)
   alerts         Alert[]
+  alertWindows   AlertWindow[]
 
   @@unique([ruleId, organizationId])
   @@index([organizationId, enabled])
   @@map("alert_rules")
+}
+
+model IngestRateBucket {
+  keyId           String            @id @map("key_id") @db.Uuid
+  windowStartedAt DateTime          @map("window_started_at") @db.Timestamptz(3)
+  requestCount    Int               @map("request_count")
+  key             HoneypotIngestKey @relation(fields: [keyId], references: [keyId], onDelete: Cascade, onUpdate: Cascade)
+
+  @@map("ingest_rate_buckets")
+}
+
+model AlertWindow {
+  ruleId         String   @map("rule_id") @db.Uuid
+  honeypotId     String   @map("honeypot_id") @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  sourceIp       String   @map("source_ip") @db.VarChar(45)
+  lastAlertAt    DateTime @map("last_alert_at") @db.Timestamptz(3)
+  rule           AlertRule @relation(fields: [ruleId, organizationId], references: [ruleId, organizationId], onDelete: Cascade, onUpdate: Cascade)
+  honeypot       Honeypot  @relation(fields: [honeypotId, organizationId], references: [honeypotId, organizationId], onDelete: Cascade, onUpdate: Cascade)
+
+  @@id([ruleId, honeypotId, sourceIp])
+  @@map("alert_windows")
 }
